@@ -1,68 +1,120 @@
 ---
 plan_id: 001-persistent-tasks-with-web-task-board
 spec: 001-persistent-tasks-with-web-task-board
-feature: Tasks stored in a per-environment Postgres database and a web task board at / to list and add them
+feature: Tasks stored in a per-environment Postgres database and a web task board at / to list and add
+  them
 gitops_app: ika100-demo/taskboard34-gitops
-status: draft
+status: completed
 repos:
-  - id: taskboard34-gitops
-    shape: gitops-app
-    summary: Postgres database for the Task API and two API instances in dev
-    acs: [AC-001.1, AC-001.2]
-    order: before-merge
-    gitops:
-      - {resource: postgres, type: database}
-      - {uses: postgres, component: taskboard34-api}
-      - {replicas: 2, component: taskboard34-api, instance: dev}
-    depends_on: []
-    done: false
-  - id: taskboard34-api
-    shape: service-python
-    summary: Persist tasks in Postgres and report database outages
-    acs: [AC-001.1, AC-001.2, AC-001.3, AC-001.7]
-    criteria:
-      - "Given tasks A (due `2027-01-15`), B (no due date) and C created with `POST /tasks` against the database named by `DATABASE_URL`, when the service process is stopped and a new one is started on the same database, then `GET /tasks` returns `200` with A, B, C in that order, each with the `id`, `title` and `due_date` returned at creation (system AC-001.1)"
-      - "Given a database in which no task was ever created, when a client sends `GET /tasks`, then the response is `200` with an empty JSON array `[]`, also after the service restarts (system AC-001.1) (replaces AC-001.4)"
-      - "Given two service instances using the same database, when a task is created with `POST /tasks` on the first, then `GET /tasks` on the second returns that task with the same `id`, `title` and `due_date` (system AC-001.2)"
-      - "Given the database is unreachable, when a client sends `POST /tasks` with a valid body or `GET /tasks`, then the response arrives within 6 seconds with status `503` and the JSON body `{\"errors\": [{\"field\": null, \"rule\": \"database-unavailable\", \"message\": \"Tasks are unavailable. Please try again later.\"}]}`, and once the database is reachable again the attempted task is not in `GET /tasks` (system AC-001.3)"
-      - "Given the database is unreachable, when `GET /ready` is called, then it answers `503` while `GET /health` answers `200`; when the database is reachable again, then `GET /ready` answers `200` and `POST /tasks` and `GET /tasks` answer `201` and `200` with every task created before the outage still listed (system AC-001.3)"
-      - "Given a `POST /tasks` whose `title` is missing, not a string, empty, only whitespace or longer than 200 characters after trimming, when the service handles it, then the response is `422` with the body `{\"errors\": [{\"field\": \"title\", \"rule\": \"<rule id of the contract>\", \"message\": \"Title must be 1 to 200 characters\"}]}` and no task is stored (system AC-001.7)"
-      - "Given a `POST /tasks` whose `due_date` is present but not a `YYYY-MM-DD` calendar date, or whose body is not a JSON object, when the service handles it, then the response is `422` with an `errors` list whose entry has `field` `due_date` (rule `due-date-format`) or `body` (rule `body-json`) and a non-empty `message`, and no task is stored (system AC-001.7)"
-    arguments: |
-      The service creates its table at startup if missing (idempotent, safe with two instances starting at once); a
-      sequence column keeps creation order. Connection from `DATABASE_URL` (injected by the gitops `uses: postgres`).
-      Local tests run against a real Postgres (testcontainers or a devbox service), not a mock, for the restart and
-      two-instance criteria. The 422 body moves from FastAPI's default `detail` list to the contract's `errors` list.
-    depends_on: []
-    done: false
-  - id: taskboard34-web
-    shape: web-nextjs
-    summary: Task board start page listing tasks and creating them
-    acs: [AC-001.4, AC-001.5, AC-001.6, AC-001.7, AC-001.8]
-    criteria:
-      - "Given `GET /tasks` on the Task API returns A (`due_date` `2027-01-15`), B (`due_date` null) and C in that order, when a visitor opens `/`, then the page lists the titles A, B, C in that order, shows `2027-01-15` next to A and no date next to B or C (system AC-001.4)"
-      - "Given `GET /tasks` returns `[]`, when a visitor opens `/`, then the page shows the text \"No tasks yet\" and the create form with a title field and a due date field (system AC-001.5)"
-      - "Given the start page, when a visitor enters the title \"Buy milk\" and the due date 2027-01-15 and submits, then `POST /tasks` is sent with `{\"title\": \"Buy milk\", \"due_date\": \"2027-01-15\"}`, and after the `201` the new task appears at the end of the list without a page reload and both fields are empty (system AC-001.6)"
-      - "Given the start page, when a visitor submits a title with the due date field left empty, then `POST /tasks` is sent with `due_date` `null` and the returned task is listed with no date (system AC-001.6)"
-      - "Given the create form, when a visitor submits a title that is empty, only whitespace or longer than 200 characters after trimming, then the page shows \"Title must be 1 to 200 characters\" at the title field, sends no `POST /tasks`, and both fields keep their values (system AC-001.7)"
-      - "Given `POST /tasks` answers `422` with an `errors` entry whose `field` is `title` or `due_date`, when the visitor submitted the form, then the page shows that entry's `message` at that field and both fields keep their values (system AC-001.7)"
-      - "Given `GET /tasks` is unreachable, takes longer than 5 seconds, or answers any status other than `200`, when a visitor opens `/`, then the page loads with status `200` and shows \"Tasks could not be loaded. Please try again later.\" in place of the list, and the create form (system AC-001.8)"
-      - "Given `POST /tasks` is unreachable, takes longer than 5 seconds, or answers a status other than `201` that is not a `422` with a `title` or `due_date` entry, when the visitor submits the form, then the page shows \"The task could not be saved. Please try again.\" and both fields keep their values (system AC-001.8)"
-    arguments: |
-      `API_URL` (already wired, http://taskboard34-api) is cluster-internal: the page reads the list on the server, and
-      the form submits through a Next.js server action or route handler that calls the Task API; the browser never
-      calls the API directly. Due dates are shown exactly as the API returns them (`YYYY-MM-DD`).
-    depends_on: []
-    done: false
+- id: taskboard34-gitops
+  shape: gitops-app
+  summary: Postgres database for the Task API and two API instances in dev
+  acs:
+  - AC-001.1
+  - AC-001.2
+  order: before-merge
+  gitops:
+  - resource: postgres
+    type: database
+  - uses: postgres
+    component: taskboard34-api
+  - replicas: 2
+    component: taskboard34-api
+    instance: dev
+  depends_on: []
+  done: true
+- id: taskboard34-api
+  shape: service-python
+  summary: Persist tasks in Postgres and report database outages
+  acs:
+  - AC-001.1
+  - AC-001.2
+  - AC-001.3
+  - AC-001.7
+  criteria:
+  - Given tasks A (due `2027-01-15`), B (no due date) and C created with `POST /tasks` against the database
+    named by `DATABASE_URL`, when the service process is stopped and a new one is started on the same
+    database, then `GET /tasks` returns `200` with A, B, C in that order, each with the `id`, `title`
+    and `due_date` returned at creation (system AC-001.1)
+  - Given a database in which no task was ever created, when a client sends `GET /tasks`, then the response
+    is `200` with an empty JSON array `[]`, also after the service restarts (system AC-001.1) (replaces
+    AC-001.4)
+  - Given two service instances using the same database, when a task is created with `POST /tasks` on
+    the first, then `GET /tasks` on the second returns that task with the same `id`, `title` and `due_date`
+    (system AC-001.2)
+  - 'Given the database is unreachable, when a client sends `POST /tasks` with a valid body or `GET /tasks`,
+    then the response arrives within 6 seconds with status `503` and the JSON body `{"errors": [{"field":
+    null, "rule": "database-unavailable", "message": "Tasks are unavailable. Please try again later."}]}`,
+    and once the database is reachable again the attempted task is not in `GET /tasks` (system AC-001.3)'
+  - Given the database is unreachable, when `GET /ready` is called, then it answers `503` while `GET /health`
+    answers `200`; when the database is reachable again, then `GET /ready` answers `200` and `POST /tasks`
+    and `GET /tasks` answer `201` and `200` with every task created before the outage still listed (system
+    AC-001.3)
+  - 'Given a `POST /tasks` whose `title` is missing, not a string, empty, only whitespace or longer than
+    200 characters after trimming, when the service handles it, then the response is `422` with the body
+    `{"errors": [{"field": "title", "rule": "<rule id of the contract>", "message": "Title must be 1 to
+    200 characters"}]}` and no task is stored (system AC-001.7)'
+  - Given a `POST /tasks` whose `due_date` is present but not a `YYYY-MM-DD` calendar date, or whose body
+    is not a JSON object, when the service handles it, then the response is `422` with an `errors` list
+    whose entry has `field` `due_date` (rule `due-date-format`) or `body` (rule `body-json`) and a non-empty
+    `message`, and no task is stored (system AC-001.7)
+  arguments: |
+    The service creates its table at startup if missing (idempotent, safe with two instances starting at once); a
+    sequence column keeps creation order. Connection from `DATABASE_URL` (injected by the gitops `uses: postgres`).
+    Local tests run against a real Postgres (testcontainers or a devbox service), not a mock, for the restart and
+    two-instance criteria. The 422 body moves from FastAPI's default `detail` list to the contract's `errors` list.
+  depends_on: []
+  done: true
+- id: taskboard34-web
+  shape: web-nextjs
+  summary: Task board start page listing tasks and creating them
+  acs:
+  - AC-001.4
+  - AC-001.5
+  - AC-001.6
+  - AC-001.7
+  - AC-001.8
+  criteria:
+  - Given `GET /tasks` on the Task API returns A (`due_date` `2027-01-15`), B (`due_date` null) and C
+    in that order, when a visitor opens `/`, then the page lists the titles A, B, C in that order, shows
+    `2027-01-15` next to A and no date next to B or C (system AC-001.4)
+  - Given `GET /tasks` returns `[]`, when a visitor opens `/`, then the page shows the text "No tasks
+    yet" and the create form with a title field and a due date field (system AC-001.5)
+  - 'Given the start page, when a visitor enters the title "Buy milk" and the due date 2027-01-15 and
+    submits, then `POST /tasks` is sent with `{"title": "Buy milk", "due_date": "2027-01-15"}`, and after
+    the `201` the new task appears at the end of the list without a page reload and both fields are empty
+    (system AC-001.6)'
+  - Given the start page, when a visitor submits a title with the due date field left empty, then `POST
+    /tasks` is sent with `due_date` `null` and the returned task is listed with no date (system AC-001.6)
+  - Given the create form, when a visitor submits a title that is empty, only whitespace or longer than
+    200 characters after trimming, then the page shows "Title must be 1 to 200 characters" at the title
+    field, sends no `POST /tasks`, and both fields keep their values (system AC-001.7)
+  - Given `POST /tasks` answers `422` with an `errors` entry whose `field` is `title` or `due_date`, when
+    the visitor submitted the form, then the page shows that entry's `message` at that field and both
+    fields keep their values (system AC-001.7)
+  - Given `GET /tasks` is unreachable, takes longer than 5 seconds, or answers any status other than `200`,
+    when a visitor opens `/`, then the page loads with status `200` and shows "Tasks could not be loaded.
+    Please try again later." in place of the list, and the create form (system AC-001.8)
+  - Given `POST /tasks` is unreachable, takes longer than 5 seconds, or answers a status other than `201`
+    that is not a `422` with a `title` or `due_date` entry, when the visitor submits the form, then the
+    page shows "The task could not be saved. Please try again." and both fields keep their values (system
+    AC-001.8)
+  arguments: |
+    `API_URL` (already wired, http://taskboard34-api) is cluster-internal: the page reads the list on the server, and
+    the form submits through a Next.js server action or route handler that calls the Task API; the browser never
+    calls the API directly. Due dates are shown exactly as the API returns them (`YYYY-MM-DD`).
+  depends_on: []
+  done: true
 gitops_pin:
-  - service: taskboard34-api
-    overlay: dev
-    apply_after: taskboard34-api
-    note: the database and DATABASE_URL exist from the gitops entry; the new image starts using them on its own merge
-  - service: taskboard34-web
-    overlay: dev
-    apply_after: merge_of_all
-    note: the board needs the persistent API live in dev to show and keep tasks
+- service: taskboard34-api
+  overlay: dev
+  apply_after: taskboard34-api
+  note: the database and DATABASE_URL exist from the gitops entry; the new image starts using them on
+    its own merge
+- service: taskboard34-web
+  overlay: dev
+  apply_after: merge_of_all
+  note: the board needs the persistent API live in dev to show and keep tasks
 ---
 
 ## taskboard34-gitops — Postgres database for the Task API and two API instances in dev
